@@ -639,16 +639,16 @@ async function loadAdmin(){
   if(!u.isAdmin) return alert('Access denied');
   $('adminWelcome').textContent = `Hey ${u.name}`;
 
-  // Prefs
-  // const container = $('adminPresetPrefs'); container.innerHTML='';
-  // PRESETS.forEach((p,i)=>{
-  //   const id='admin_pref_'+i;
-  //   const label = document.createElement('label');
-  //   label.className='pref-chip';
-  //   label.innerHTML=`<input type="checkbox" id="${id}" value="${p}"> ${p}`;
-  //   container.appendChild(label);
-  //   if(u.preference?.presets?.includes(p)) label.querySelector('input').checked=true;
-  // });
+  Prefs
+  const container = $('adminPresetPrefs'); container.innerHTML='';
+  PRESETS.forEach((p,i)=>{
+    const id='admin_pref_'+i;
+    const label = document.createElement('label');
+    label.className='pref-chip';
+    label.innerHTML=`<input type="checkbox" id="${id}" value="${p}"> ${p}`;
+    container.appendChild(label);
+    if(u.preference?.presets?.includes(p)) label.querySelector('input').checked=true;
+  });
 
   // Preference chips
   const container = $('adminPresetPrefs'); container.innerHTML='';
