@@ -273,6 +273,54 @@ input[type="datetime-local"] {
   .welcome-card { font-size:1.1rem;}
   #timer { font-size:1rem;}
 }
+
+  /** Pairing style */
+.pair-controls {
+  background: #fff8f0;
+  padding: 18px;
+  border-radius: 16px;
+  border: 1px solid #ffd6d6;
+  margin-top: 12px;
+}
+
+select {
+  width: 100%;
+  padding: 12px;
+  margin-top: 6px;
+  border-radius: 12px;
+  border: 1px solid #e5bcbc;
+  font-size: 1rem;
+  background: white;
+  box-sizing: border-box;
+}
+
+.pair-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  margin: 8px 0;
+  border-radius: 12px;
+  background: #fff3f3;
+  color: #b71c1c;
+  border: 1px solid #ffd6d6;
+}
+
+.pair-card button {
+  width: auto;
+  padding: 8px 14px;
+  background: #b71c1c;
+  color: white;
+  border: none;
+  border-radius: 8px;
+}
+
+.pair-arrow {
+  font-size: 1.3rem;
+  font-weight: bold;
+}
+
 </style>
 </head>
 <body>
@@ -302,10 +350,42 @@ input[type="datetime-local"] {
 <div id="joinLink"><b></b></div>
 <button id="copyLink" class="btn-pri">Copy Join Link</button>
 
+
 <h3>Participants</h3>
 <div id="participantsList"></div>
-<button id="genBtn" class="btn-pri">Generate Assignments</button>
+
+<h3>🎅 Lock Mutual Secret Santa Pairs</h3>
+<p style="color:#555;">
+  Select two participants who should exchange gifts with each other.
+  You can create multiple pairs.
+</p>
+
+<div class="pair-controls">
+  <label>First participant</label>
+  <select id="firstParticipant">
+    <option value="">Select participant</option>
+  </select>
+
+  <label>Second participant</label>
+  <select id="secondParticipant">
+    <option value="">Select participant</option>
+  </select>
+
+  <button id="addPairBtn" class="btn-pri">
+    🔒 Lock Mutual Pair
+  </button>
+</div>
+
+<div id="pairMessage" class="message"></div>
+
+<h4>🔐 Locked Pairs</h4>
+<div id="lockedPairsList"></div>
+
+<button id="genBtn" class="btn-pri">
+  Generate Assignments
+</button>
 <div id="geneateMsg" class="message"></div>
+
 <!-- <h3>Assignments</h3> -->
 
 <!-- <button id="viewAssignBtn" class="btn-pri">View Assignments</button> -->
@@ -314,7 +394,16 @@ input[type="datetime-local"] {
 <script type="module">
 // Firebase & Admin logic (unchanged)
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js';
-import { getDatabase, ref, get, onValue, update, set } from 'https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js';
+  import {
+  getDatabase,
+  ref,
+  get,
+  onValue,
+  update,
+  set,
+  push,
+  remove
+} from 'https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js';
 
 const firebaseConfig = {
   apiKey: "AIzaSyBrtZ7ZOlJi58Ff7hr-0qlF9jzVifVoBMY",
@@ -356,6 +445,190 @@ const IMAGES = {
   // "Socks/Warm items": "https://img.icons8.com/fluency/48/000000/socks.png",
   // "Surprise me": "https://img.icons8.com/fluency/48/000000/gift.png"
 };
+
+  
+let participantsCache = {};
+let lockedPairsCache = {};
+
+// Populate participant dropdowns
+function renderPairControls() {
+  const first = $("firstParticipant");
+  const second = $("secondParticipant");
+
+  const pairedUsers = new Set();
+
+  Object.values(lockedPairsCache).forEach(pair => {
+    pairedUsers.add(pair.first);
+    pairedUsers.add(pair.second);
+  });
+
+  const available = Object.entries(participantsCache)
+    .filter(([id]) => !pairedUsers.has(id));
+
+  function populate(select, selectedValue) {
+    select.innerHTML = '<option value="">Select participant</option>';
+
+    available.forEach(([id, participant]) => {
+      const option = document.createElement("option");
+      option.value = id;
+      option.textContent = participant.name || id;
+
+      if (id === selectedValue) {
+        option.selected = true;
+      }
+
+      select.appendChild(option);
+    });
+  }
+
+  populate(first, first.value);
+  populate(second, second.value);
+}
+
+// Render existing pairs
+function renderLockedPairs() {
+  const container = $("lockedPairsList");
+  container.innerHTML = "";
+
+  const pairs = Object.entries(lockedPairsCache);
+
+  if (!pairs.length) {
+    container.textContent = "No mutual pairs locked yet.";
+    return;
+  }
+
+  pairs.forEach(([pairId, pair]) => {
+    const firstName =
+      participantsCache[pair.first]?.name || pair.first;
+
+    const secondName =
+      participantsCache[pair.second]?.name || pair.second;
+
+    const card = document.createElement("div");
+    card.className = "pair-card";
+
+    const names = document.createElement("strong");
+    names.textContent = `${firstName} ↔ ${secondName}`;
+
+    const removeButton = document.createElement("button");
+    removeButton.textContent = "Unlock";
+    removeButton.addEventListener("click", () => {
+      unlockPair(pairId);
+    });
+
+    card.append(names, removeButton);
+    container.appendChild(card);
+  });
+}
+
+// Listen for participants and locked pairs
+function listenToPairData() {
+  onValue(ref(db, `rooms/${room}/participants`), snapshot => {
+    participantsCache = snapshot.val() || {};
+    renderPairControls();
+    renderLockedPairs();
+
+    const list = $("participantsList");
+    list.innerHTML = "";
+
+    Object.entries(participantsCache).forEach(([id, p]) => {
+      const item = document.createElement("div");
+      item.className = "list-item";
+      item.textContent =
+        `${p.name || id} — ${p.preference?.presets?.join(", ") || ""}`;
+      list.appendChild(item);
+    });
+  });
+
+  onValue(ref(db, `rooms/${room}/lockedPairs`), snapshot => {
+    lockedPairsCache = snapshot.val() || {};
+    renderPairControls();
+    renderLockedPairs();
+  });
+}
+
+// Lock a mutual pair
+$("addPairBtn").addEventListener("click", async () => {
+  try {
+    const first = $("firstParticipant").value;
+    const second = $("secondParticipant").value;
+
+    if (!first || !second) {
+      throw new Error("Please select both participants.");
+    }
+
+    if (first === second) {
+      throw new Error("A participant cannot be paired with themselves.");
+    }
+
+    const alreadyPaired = Object.values(lockedPairsCache)
+      .some(pair =>
+        pair.first === first ||
+        pair.second === first ||
+        pair.first === second ||
+        pair.second === second
+      );
+
+    if (alreadyPaired) {
+      throw new Error("One or both participants are already paired.");
+    }
+
+    const pairRef = push(ref(db, `rooms/${room}/lockedPairs`));
+
+    const updates = {};
+
+    updates[`rooms/${room}/lockedPairs/${pairRef.key}`] = {
+      first,
+      second
+    };
+
+    // Clear previous assignments so the next draw is consistent.
+    Object.keys(participantsCache).forEach(id => {
+      updates[`rooms/${room}/participants/${id}/assignedTo`] = null;
+    });
+
+    updates[`rooms/${room}/assignmentsGenerated`] = false;
+
+    await update(ref(db), updates);
+
+    $("pairMessage").textContent =
+      "Mutual pair locked successfully! 🔒";
+
+    $("firstParticipant").value = "";
+    $("secondParticipant").value = "";
+
+  } catch (error) {
+    $("pairMessage").textContent = error.message;
+  }
+});
+
+// Unlock a pair
+async function unlockPair(pairId) {
+  if (!confirm("Unlock this mutual pair?")) return;
+
+  try {
+    const updates = {};
+
+    updates[`rooms/${room}/lockedPairs/${pairId}`] = null;
+
+    Object.keys(participantsCache).forEach(id => {
+      updates[`rooms/${room}/participants/${id}/assignedTo`] = null;
+    });
+
+    updates[`rooms/${room}/assignmentsGenerated`] = false;
+
+    await update(ref(db), updates);
+
+    $("pairMessage").textContent =
+      "Pair unlocked. Generate assignments again.";
+
+  } catch (error) {
+    $("pairMessage").textContent = error.message;
+  }
+}
+
+listenToPairData();
+
 
 if(!room || !userId) { alert('Invalid access'); location.href='index.html'; }
 
@@ -515,34 +788,169 @@ $('copyLink').addEventListener('click', ()=>{
   navigator.clipboard.writeText(url).then(()=>{ $('revealMsg').textContent='Join link copied! ✅'; setTimeout(()=>{$('revealMsg').textContent='';},2000); });
 });
 
-$('genBtn').addEventListener('click', async ()=>{
-  const psnap = await get(ref(db, `rooms/${room}/participants`));
-  const participants = psnap.val()||{};
-  const keys = Object.keys(participants);
-  if(keys.length<2) { $('geneateMsg').textContent='Need at least 2 participants'; return; }
-  let shuffled;
 
-  do {
-    shuffled = shuffleArray(keys);
-  } while (shuffled.some((k, i) => k === keys[i]));
+function shuffleArray(array) {
+  const result = [...array];
 
-  const updates = {};
-  keys.forEach((k, i) => {
-    updates[`rooms/${room}/participants/${k}/assignedTo`] = shuffled[i];
-  });
-  await update(ref(db), updates);
-  $('geneateMsg').textContent='Assignments generated ✅';
-  setTimeout(()=>{$('geneateMsg').textContent='';},2000);
-});
-
-function shuffleArray(arr) {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
+  for (let i = result.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
+
+    [result[i], result[j]] = [result[j], result[i]];
   }
-  return a;
+
+  return result;
 }
+
+// Generate a valid assignment for all unlocked participants
+function generateAssignments(participants, lockedPairs) {
+  const assignments = {};
+  const lockedUsers = new Set();
+
+  // Apply mutual pairs first
+  Object.values(lockedPairs).forEach(pair => {
+    const { first, second } = pair;
+
+    if (
+      !participants.includes(first) ||
+      !participants.includes(second) ||
+      first === second ||
+      lockedUsers.has(first) ||
+      lockedUsers.has(second)
+    ) {
+      throw new Error("Invalid or conflicting locked pairs.");
+    }
+
+    assignments[first] = second;
+    assignments[second] = first;
+
+    lockedUsers.add(first);
+    lockedUsers.add(second);
+  });
+
+  // Remaining participants
+  const remaining = participants.filter(
+    id => !lockedUsers.has(id)
+  );
+
+  // Randomized backtracking matching
+  function match(givers, recipients) {
+    if (givers.length === 0) return {};
+
+    let selectedGiver;
+    let choices = null;
+
+    for (const giver of givers) {
+      const valid = shuffleArray(
+        recipients.filter(recipient => recipient !== giver)
+      );
+
+      if (choices === null || valid.length < choices.length) {
+        selectedGiver = giver;
+        choices = valid;
+      }
+    }
+
+    if (!choices || choices.length === 0) return null;
+
+    const otherGivers = givers.filter(
+      id => id !== selectedGiver
+    );
+
+    for (const recipient of choices) {
+      const otherRecipients = recipients.filter(
+        id => id !== recipient
+      );
+
+      const result = match(otherGivers, otherRecipients);
+
+      if (result !== null) {
+        result[selectedGiver] = recipient;
+        return result;
+      }
+    }
+
+    return null;
+  }
+
+  const randomAssignments = match(remaining, remaining);
+
+  if (randomAssignments === null) {
+    throw new Error(
+      "No valid shuffle is possible with the current participants."
+    );
+  }
+
+  Object.assign(assignments, randomAssignments);
+
+  // Validate the complete assignment
+  const recipients = Object.values(assignments);
+
+  if (
+    Object.keys(assignments).length !== participants.length ||
+    recipients.length !== participants.length ||
+    new Set(recipients).size !== participants.length ||
+    participants.some(id => assignments[id] === id)
+  ) {
+    throw new Error("Assignment validation failed.");
+  }
+
+  return assignments;
+}
+
+// Generate button
+$("genBtn").addEventListener("click", async () => {
+  const button = $("genBtn");
+
+  try {
+    button.disabled = true;
+    $("geneateMsg").textContent = "Generating assignments...";
+
+    const participantSnapshot = await get(
+      ref(db, `rooms/${room}/participants`)
+    );
+
+    const pairSnapshot = await get(
+      ref(db, `rooms/${room}/lockedPairs`)
+    );
+
+    const participantsData = participantSnapshot.val() || {};
+    const lockedPairs = pairSnapshot.val() || {};
+
+    const participantIds = Object.keys(participantsData);
+
+    if (participantIds.length < 2) {
+      throw new Error("At least 2 participants are required.");
+    }
+
+    const assignments = generateAssignments(
+      participantIds,
+      lockedPairs
+    );
+
+    // Save all assignments together
+    const updates = {};
+
+    participantIds.forEach(id => {
+      updates[
+        `rooms/${room}/participants/${id}/assignedTo`
+      ] = assignments[id];
+    });
+
+    updates[`rooms/${room}/assignmentsGenerated`] = true;
+
+    await update(ref(db), updates);
+
+    $("geneateMsg").textContent =
+      "🎉 Assignments generated successfully!";
+
+  } catch (error) {
+    console.error(error);
+    $("geneateMsg").textContent = error.message;
+
+  } finally {
+    button.disabled = false;
+  }
+});
 
 // $('viewAssignBtn').addEventListener('click', async ()=>{
 //   const psnap = await get(ref(db, `rooms/${room}/participants`));
