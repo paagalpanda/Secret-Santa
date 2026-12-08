@@ -966,66 +966,66 @@ $("genBtn").addEventListener("click", async () => {
 });
 
 
-$("viewAssignBtn").addEventListener("click", async () => {
-  try {
-    const psnap = await get(
-      ref(db, `rooms/${room}/participants`)
-    );
+// $("viewAssignBtn").addEventListener("click", async () => {
+//   try {
+//     const psnap = await get(
+//       ref(db, `rooms/${room}/participants`)
+//     );
 
-    const participants = psnap.val() || {};
-    const output = $("assignmentsOut");
+//     const participants = psnap.val() || {};
+//     const output = $("assignmentsOut");
 
-    output.innerHTML = "";
+//     output.innerHTML = "";
 
-    const ids = Object.keys(participants);
+//     const ids = Object.keys(participants);
 
-    if (ids.length === 0) {
-      output.textContent = "No participants found.";
-      return;
-    }
+//     if (ids.length === 0) {
+//       output.textContent = "No participants found.";
+//       return;
+//     }
 
-    const assignedCount = ids.filter(
-      id => participants[id].assignedTo
-    ).length;
+//     const assignedCount = ids.filter(
+//       id => participants[id].assignedTo
+//     ).length;
 
-    if (assignedCount === 0) {
-      output.textContent =
-        "No assignments generated yet. Generate assignments first.";
-      return;
-    }
+//     if (assignedCount === 0) {
+//       output.textContent =
+//         "No assignments generated yet. Generate assignments first.";
+//       return;
+//     }
 
-    ids.forEach(id => {
-      const participant = participants[id];
+//     ids.forEach(id => {
+//       const participant = participants[id];
 
-      const recipient = participant.assignedTo
-        ? participants[participant.assignedTo]
-        : null;
+//       const recipient = participant.assignedTo
+//         ? participants[participant.assignedTo]
+//         : null;
 
-      const row = document.createElement("div");
-      row.className = "list-item";
+//       const row = document.createElement("div");
+//       row.className = "list-item";
 
-      const giverName = document.createElement("strong");
-      giverName.textContent = participant.name || id;
+//       const giverName = document.createElement("strong");
+//       giverName.textContent = participant.name || id;
 
-      const recipientName = document.createElement("span");
-      recipientName.textContent =
-        recipient?.name || "(not assigned)";
+//       const recipientName = document.createElement("span");
+//       recipientName.textContent =
+//         recipient?.name || "(not assigned)";
 
-      row.append(giverName, " → ", recipientName);
-      output.appendChild(row);
-    });
+//       row.append(giverName, " → ", recipientName);
+//       output.appendChild(row);
+//     });
 
-    output.scrollIntoView({
-      behavior: "smooth",
-      block: "start"
-    });
+//     output.scrollIntoView({
+//       behavior: "smooth",
+//       block: "start"
+//     });
 
-  } catch (error) {
-    console.error("Error viewing assignments:", error);
-    $("assignmentsOut").textContent =
-      "Unable to load assignments: " + error.message;
-  }
-});
+//   } catch (error) {
+//     console.error("Error viewing assignments:", error);
+//     $("assignmentsOut").textContent =
+//       "Unable to load assignments: " + error.message;
+//   }
+// });
 
 
 $('logoutBtn').addEventListener('click', ()=>{ location.href='login.html?room='+`${room}`});
